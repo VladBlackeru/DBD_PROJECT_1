@@ -383,5 +383,4 @@ BEGIN
 END;
 $$;
 
--- SQL text for pgAgent Step 2 (execute this statement in the job's SQL step):
--- CALL processed.process_pending_batch();
+
