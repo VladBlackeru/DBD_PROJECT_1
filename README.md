@@ -53,7 +53,19 @@ service account read access to `data/pldb.csv`, and run the procedure using a
 database role that owns the staging tables and is a superuser or a member of
 `pg_read_server_files`.
 
-For pgAgent, create two SQL steps connected to `programming_languages_db`:
+### Schedule the load with pgAgent
+
+Install pgAgent for your PostgreSQL version and start its service. Enable its
+extension in the maintenance database (commonly `postgres`):
+
+```sql
+CREATE EXTENSION IF NOT EXISTS pgagent;
+```
+
+Configure the pgAgent service to connect to the server and the database where
+that extension is installed. In pgAdmin, create and enable a pgAgent job, add a
+daily schedule (for example, 02:00), and add these two SQL steps **in order**.
+Set the Database for both steps to `programming_languages_db`:
 
 1. Load the CSV (replace the path with the server-side path):
 

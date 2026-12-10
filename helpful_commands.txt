@@ -1,1 +1,2 @@
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File ".\schedule_etl.ps1" -Time "15:57"
+Unregister-ScheduledTask -TaskName "PLDB_Daily_ETL" -Confirm:$false
