@@ -1,0 +1,31 @@
+source_column,group,processed_destination,processed_type_or_model,why_selected,non_empty_rows,non_empty_percent
+pldbId,Identity,processed.programming_languages.pldb_id,TEXT / primary key,Stable source identifier; unique in every source row.,4818,100.0%
+title,Identity,processed.programming_languages.title,TEXT,Human-readable language name; not unique in the source.,4818,100.0%
+type,Classification,processed.language_types.type_code -> programming_languages.type_id,TEXT lookup,62 distinct type codes; store each once.,4818,100.0%
+appeared,History,processed.programming_languages.appeared_year,INTEGER,"First/known appearance year, including negative historical years.",4818,100.0%
+description,Description,processed.programming_languages.description,TEXT,Language description.,928,19.3%
+rank,Popularity,processed.programming_languages.global_rank,INTEGER,Overall source rank.,4818,100.0%
+languageRank,Popularity,processed.programming_languages.language_rank,INTEGER NULL,Language-only rank; source has missing values.,4303,89.3%
+lastActivity,Activity,processed.programming_languages.last_activity_year,INTEGER,Last activity year from PLDB.,4818,100.0%
+numberOfUsers,Popularity,processed.programming_languages.number_of_users,BIGINT,Estimated user metric.,4818,100.0%
+numberOfJobs,Popularity,processed.programming_languages.number_of_jobs,BIGINT,Job metric.,4818,100.0%
+creators,People,processed.creators + processed.language_creators,TEXT split to relationship rows,Split on the source co-creator delimiter `and`; empty split fragments removed.,1209,25.1%
+originCommunity,Origin,processed.origin_communities + programming_languages.origin_community_id,TEXT lookup,Normalize repeated community names.,3479,72.2%
+country,Origin,processed.countries + programming_languages.country_id,TEXT lookup,Normalize repeated country labels; Unknown/Various are retained.,3276,68.0%
+website,Links,processed.language_links (link type website),URL,Stored as a separate typed link row.,1625,33.7%
+wikipedia,Links / reference,processed.language_wikipedia.wikipedia_url,URL,Kept with the associated per-language Wikipedia profile.,1849,38.4%
+reference,Links,processed.language_links (link type reference),URL,Stored as a separate typed link row.,2094,43.5%
+githubRepo,Repository,processed.github_repositories + language_github_repositories,URL / entity + bridge,Repeated GitHub URLs are modeled once and linked to languages.,1024,21.3%
+githubRepo.stars,Repository metrics,processed.github_repositories.stars,BIGINT NULL,Repository-level count.,1012,21.0%
+githubRepo.forks,Repository metrics,processed.github_repositories.forks,BIGINT NULL,Repository-level count.,1009,20.9%
+githubRepo.issues,Repository metrics,processed.github_repositories.issues,BIGINT NULL,Repository-level count.,907,18.8%
+githubRepo.subscribers,Repository metrics,processed.github_repositories.subscribers,BIGINT NULL,Repository-level count.,1001,20.8%
+wikipedia.summary,Wikipedia,processed.language_wikipedia.summary,TEXT,Summary associated with the language profile.,1618,33.6%
+wikipedia.pageId,Wikipedia,processed.language_wikipedia.page_id,BIGINT NULL,Wikipedia page identifier.,1608,33.4%
+wikipedia.dailyPageViews,Wikipedia,processed.language_wikipedia.daily_page_views,BIGINT NULL,Daily page-view metric.,1677,34.8%
+wikipedia.backlinksCount,Wikipedia,processed.language_wikipedia.backlinks_count,BIGINT NULL,Backlink metric.,1625,33.7%
+isOpenSource,Licensing,processed.programming_languages.is_open_source,BOOLEAN NULL,Retain NULL when the source has no value.,613,12.7%
+features.hasComments,Capabilities,processed.features + processed.language_features,BOOLEAN relationship,Selected language capability flag.,625,13.0%
+features.hasLineComments,Capabilities,processed.features + processed.language_features,BOOLEAN relationship,Selected language capability flag.,544,11.3%
+features.hasStrings,Capabilities,processed.features + processed.language_features,BOOLEAN relationship,Selected language capability flag.,363,7.5%
+features.hasPrintDebugging,Capabilities,processed.features + processed.language_features,BOOLEAN relationship,Selected language capability flag.,317,6.6%
