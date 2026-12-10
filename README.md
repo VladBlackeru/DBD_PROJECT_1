@@ -114,6 +114,3 @@ The source `country` field can contain multiple names in one cell. The staging t
 - The CSV is a static local file. pgAgent schedules the Batch import and SQL transformation steps, but a new upstream Kaggle release must be downloaded/replaced separately if the source changes.
 - The processed design contains 16 tables in total: 2 staging tables and 14 processed tables, including the new `processed.language_countries` many-to-many bridge. The SQL/Python scripts are prepared from the uploaded file. Run them on your PostgreSQL installation and replace expected counts in the report with observed database counts before final submission.
 
-## Files to submit
-
-Submit exactly these three SQL files in `sql/`: `DDL.sql`, `DML.sql`, and `ETL.sql`. Also submit the `python/` directory, `run_load.bat`, `requirements.txt`, pgAgent job configuration/screenshot, and `docs/project_report.pdf`. Include `data/pldb.csv` only if your instructor permits submitting the source dataset.
