@@ -10,13 +10,14 @@ PostgreSQL ETL project that loads 4,818 programming-language records from a Kagg
 - `sql/DDL.sql` - creates schemas and tables
 - `sql/DML.sql` - seeds lookup values and contains validation queries
 - `sql/ETL.sql` - creates conversion functions and transformation procedures
+- `sql/LOAD_CSV.sql` - server-side CSV loader for pgAgent (no Python)
 - `schedule_etl.ps1` - creates a Windows scheduled task
 
 ## Requirements
 
 - PostgreSQL and pgAdmin
-- Python 3
-- Python package from `requirements.txt`
+- pgAgent for database-native scheduling
+- Python 3 and the package in `requirements.txt` only if using the Python loader
 
 ```powershell
 python -m pip install -r requirements.txt
@@ -34,8 +35,44 @@ CREATE DATABASE programming_languages_db;
    - `sql/DDL.sql`
    - `sql/DML.sql`
    - `sql/ETL.sql`
+   - `sql/LOAD_CSV.sql` (for the SQL-only loader)
 
 The DDL, seed, and validation SQL can also be run from pgAdmin's Query Tool.
+
+## Database-Native CSV Load (No Python)
+
+`sql/LOAD_CSV.sql` creates a raw landing table for all 353 CSV columns and a
+procedure that copies the file into that table, then maps the selected 30 fields
+into `staging.language_raw`.
+
+The loader checks the selected CSV headers against their expected positions
+before importing rows.
+
+The CSV path is read by the PostgreSQL server. Grant the PostgreSQL Windows
+service account read access to `data/pldb.csv`, and run the procedure using a
+database role that owns the staging tables and is a superuser or a member of
+`pg_read_server_files`.
+
+For pgAgent, create two SQL steps connected to `programming_languages_db`:
+
+1. Load the CSV (replace the path with the server-side path):
+
+   ```sql
+   CALL staging.load_pldb_csv(
+       'C:/Users/VURADO/Desktop/politemnita/DBD/DBD_PROJECT_1/data/pldb.csv'
+   );
+   ```
+
+2. Transform the loaded batch:
+
+   ```sql
+   CALL processed.process_pending_batch();
+   ```
+
+Run the load step before the transform step, and configure the job to stop if a
+step fails. This SQL route bypasses `python/load_data.py` and
+`python/run_etl_manual.py`; `schedule_etl.ps1` is a separate Windows Task
+Scheduler option, not required for pgAgent.
 
 ## Run the ETL
 
