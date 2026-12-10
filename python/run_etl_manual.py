@@ -1,5 +1,3 @@
-"""Manual end-to-end runner for testing; pgAgent runs the two stages separately."""
-
 import os
 from pathlib import Path
 

@@ -1,5 +1,3 @@
-"""Load the selected 30 PLDB CSV columns into PostgreSQL staging."""
-
 from __future__ import annotations
 
 import argparse
@@ -16,7 +14,6 @@ from psycopg2.extras import execute_values
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_CSV = PROJECT_ROOT / "data" / "pldb.csv"
 
-# (CSV source column, staging column)
 COLUMN_MAP: List[Tuple[str, str]] = [
     ("pldbId", "pldb_id"),
     ("title", "title"),
@@ -54,7 +51,6 @@ STAGING_COLUMNS = [target for _, target in COLUMN_MAP]
 
 
 def get_connection():
-    """Use environment variables; .pgpass may be used instead of DB_PASSWORD."""
     return psycopg2.connect(
         host=os.getenv("DB_HOST", "localhost"),
         port=os.getenv("DB_PORT", "5432"),
@@ -69,7 +65,6 @@ def read_csv(csv_path: Path) -> List[Tuple[int, Dict[str, str]]]:
     if not csv_path.is_file():
         raise FileNotFoundError(f"CSV file was not found: {csv_path}")
 
-    # Wikipedia summaries can be relatively long.
     csv.field_size_limit(sys.maxsize)
     records: List[Tuple[int, Dict[str, str]]] = []
 
@@ -86,7 +81,6 @@ def read_csv(csv_path: Path) -> List[Tuple[int, Dict[str, str]]]:
             record = {}
             for source, target in COLUMN_MAP:
                 value = row.get(source)
-                # Preserve raw source content; empty CSV cells remain empty strings.
                 record[target] = value if value is not None else ""
             records.append((row_number, record))
 
@@ -99,7 +93,6 @@ def load_csv(csv_path: Path) -> str:
     connection = get_connection()
 
     try:
-        # Commit the batch header first so a failed load can be logged.
         with connection:
             with connection.cursor() as cursor:
                 cursor.execute(
@@ -162,7 +155,6 @@ def load_csv(csv_path: Path) -> str:
                         (str(exc)[:4000], batch_id),
                     )
         except Exception:
-            # Keep the original exception; a database outage may also prevent logging.
             pass
         raise
     finally:

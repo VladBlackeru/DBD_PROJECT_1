@@ -1,23 +1,3 @@
-/*
-===============================================================================
-LOAD_CSV.sql - Server-side CSV loader (no Python required)
-
-Run once in programming_languages_db, after DDL.sql. It creates a 353-column
-raw landing table and a procedure that copies the PLDB CSV into it, then maps
-the selected 30 source fields into staging.language_raw.
-
-The PostgreSQL SERVER must be able to read the CSV path. The database role
-calling the procedure must own the staging tables and be a superuser or a
-member of pg_read_server_files.
-
-pgAgent SQL step 1 (replace the path with the server-side path):
-    CALL staging.load_pldb_csv('C:/path/to/data/pldb.csv');
-
-pgAgent SQL step 2, connected to programming_languages_db:
-    CALL processed.process_pending_batch();
-===============================================================================
-*/
-
 CREATE SCHEMA IF NOT EXISTS staging;
 
 DO $$
@@ -41,11 +21,13 @@ BEGIN
 END;
 $$;
 
-CREATE OR REPLACE PROCEDURE staging.load_pldb_csv(p_file_path TEXT)
+CREATE OR REPLACE PROCEDURE staging.load_pldb_csv(
+    p_file_path TEXT,
+    INOUT p_batch_id UUID
+)
 LANGUAGE plpgsql
 AS $$
 DECLARE
-    v_batch_id UUID := gen_random_uuid();
     v_copy_columns TEXT;
     v_rows_read INTEGER;
 BEGIN
@@ -60,8 +42,9 @@ BEGIN
     INTO v_copy_columns
     FROM generate_series(1, 353) AS n;
 
+    p_batch_id := gen_random_uuid();
     INSERT INTO staging.etl_batches (batch_id, source_file, status)
-    VALUES (v_batch_id, p_file_path, 'LOADING');
+    VALUES (p_batch_id, p_file_path, 'LOADING');
 
     TRUNCATE TABLE staging.pldb_csv_full RESTART IDENTITY;
 
@@ -128,7 +111,7 @@ BEGIN
         has_comments, has_line_comments, has_strings, has_print_debugging
     )
     SELECT
-        v_batch_id, (source_row_number - 1)::INTEGER,
+        p_batch_id, (source_row_number - 1)::INTEGER,
         c004, c001, c003, c002, c040,
         c005, c006, c008, c012, c013,
         c015, c019, c020, c017, c018,
@@ -144,15 +127,36 @@ BEGIN
         rows_read = v_rows_read,
         finished_at = clock_timestamp(),
         error_message = NULL
-    WHERE batch_id = v_batch_id;
+    WHERE batch_id = p_batch_id;
 
     RAISE NOTICE 'Loaded % rows into staging.language_raw (batch %)',
-        v_rows_read, v_batch_id;
+        v_rows_read, p_batch_id;
 END;
 $$;
 
--- Check the newest load:
--- SELECT batch_id, source_file, status, rows_read, error_message
--- FROM staging.etl_batches
--- ORDER BY started_at DESC
--- LIMIT 1;
+CREATE OR REPLACE PROCEDURE staging.load_pldb_csv(p_file_path TEXT)
+LANGUAGE plpgsql
+AS $$
+DECLARE
+    v_batch_id UUID;
+BEGIN
+    CALL staging.load_pldb_csv(p_file_path, v_batch_id);
+END;
+$$;
+
+CREATE OR REPLACE PROCEDURE processed.run_scheduled_etl(p_file_path TEXT)
+LANGUAGE plpgsql
+AS $$
+DECLARE
+    v_batch_id UUID;
+BEGIN
+    CALL staging.load_pldb_csv(p_file_path, v_batch_id);
+    CALL processed.transform_batch(v_batch_id);
+
+    UPDATE staging.etl_batches
+    SET status = 'PROCESSED',
+        finished_at = clock_timestamp(),
+        error_message = NULL
+    WHERE batch_id = v_batch_id;
+END;
+$$;

@@ -1,39 +1,3 @@
-/*
-===============================================================================
-ETL.sql - Extract/Transform/Load database procedures and scheduling reference
-Run this file after DDL.sql and DML.sql, connected to programming_languages_db.
-
-The Python loader (python/load_data.py) performs the Extract + raw Load stage:
-- reads data/pldb.csv;
-- selects the 30 chosen source columns;
-- records the load in staging.etl_batches;
-- inserts original source values as TEXT into staging.language_raw;
-- marks the batch LOADED.
-
-This file creates the SQL conversion functions and transformation procedures.
-
-PGAGENT SCHEDULING (Windows):
-- Install pgAgent matching your PostgreSQL major version and start its service.
-- Connect to the postgres maintenance database and run:
-      CREATE EXTENSION IF NOT EXISTS pgagent;
-  (Do this separately in that maintenance database; pgAgent must be installed.)
-- In pgAdmin create one enabled job named PLDB_Daily_ETL, scheduled daily at
-  02:00 local server time.
-- Step 1: Batch step - execute the project's run_load.bat from the project root.
-- Step 2: SQL step - connect to programming_languages_db and execute:
-      CALL processed.process_pending_batch();
-- Configure the Batch step to stop the job on error, so transformation does
-  not run when the CSV import fails.
-
-The SQL job step above is included again at the end of this file as a comment.
-Job and schedule records are created through pgAdmin's pgAgent Job interface;
-pgAdmin can export the generated job-definition SQL from the job's SQL tab.
-===============================================================================
-*/
-
--- Run while connected to programming_languages_db.
-
--- Safe converters: invalid or blank source values become NULL rather than aborting a batch.
 CREATE OR REPLACE FUNCTION processed.try_integer(p_value TEXT)
 RETURNS INTEGER
 LANGUAGE plpgsql
@@ -95,7 +59,6 @@ BEGIN
         RAISE EXCEPTION 'Batch % is not in LOADED/PROCESSING state', p_batch_id;
     END IF;
 
-    -- 1. Populate lookup tables.
     INSERT INTO processed.language_types(type_code)
     SELECT DISTINCT NULLIF(BTRIM(type_code), '')
     FROM staging.language_raw
@@ -103,8 +66,6 @@ BEGIN
       AND NULLIF(BTRIM(type_code), '') IS NOT NULL
     ON CONFLICT (type_code) DO NOTHING;
 
-    -- Split multi-country source values into one country per lookup row.
-    -- Both 'and' and the source typo 'amd' are treated as separators.
     INSERT INTO processed.countries(country_name)
     SELECT DISTINCT NULLIF(BTRIM(parts.country_name), '')
     FROM staging.language_raw r
@@ -129,9 +90,6 @@ BEGIN
       AND NULLIF(BTRIM(parts.creator_name), '') IS NOT NULL
     ON CONFLICT (creator_name) DO NOTHING;
 
-
-    -- 2. Load/update the core language entity. pldb_id is the business key;
-    -- title is not unique in the source file.
     WITH source_rows AS (
         SELECT DISTINCT ON (BTRIM(r.pldb_id)) r.*
         FROM staging.language_raw r
@@ -180,7 +138,6 @@ BEGIN
         source_batch_id = EXCLUDED.source_batch_id,
         updated_at = clock_timestamp();
 
-    -- 2b. Refresh language-country relationships for this batch.
     DELETE FROM processed.language_countries lc
     USING processed.programming_languages l
     WHERE lc.language_id = l.language_id
@@ -198,16 +155,12 @@ BEGIN
       AND NULLIF(BTRIM(parts.country_name), '') IS NOT NULL
     ON CONFLICT DO NOTHING;
 
-    -- Remove obsolete combined/unused country labels left by an earlier schema run.
     DELETE FROM processed.countries c
     WHERE NOT EXISTS (
         SELECT 1 FROM processed.language_countries lc
         WHERE lc.country_id = c.country_id
     );
 
-    -- 3. Normalize the creator field into individual rows. The source uses
-    -- the word 'and' as its co-creator separator; repeated separators can
-    -- create empty tokens, which are discarded.
     DELETE FROM processed.language_creators lc
     USING processed.programming_languages l
     WHERE lc.language_id = l.language_id
@@ -223,8 +176,6 @@ BEGIN
       AND NULLIF(BTRIM(parts.creator_name), '') IS NOT NULL
     ON CONFLICT DO NOTHING;
 
-    -- 4. Load the four selected Boolean language capabilities into a
-    -- feature catalogue and a language-feature junction table (1NF/3NF).
     DELETE FROM processed.language_features lf
     USING processed.programming_languages l
     WHERE lf.language_id = l.language_id
@@ -246,8 +197,6 @@ BEGIN
     ON CONFLICT (language_id, feature_id)
     DO UPDATE SET feature_value = EXCLUDED.feature_value;
 
-    -- The following refreshes child rows for the languages in this batch.
-    -- It also removes stale URLs if a later source snapshot has blank values.
     DELETE FROM processed.language_links ll
     USING processed.programming_languages l
     WHERE ll.language_id = l.language_id
@@ -266,8 +215,6 @@ BEGIN
       AND v.url IS NOT NULL
     ON CONFLICT (language_id, link_type_id) DO UPDATE SET url = EXCLUDED.url;
 
-    -- 3. GitHub repositories are independent entities. Duplicate repo URLs
-    -- in the CSV have matching metrics, so they can be safely shared.
     INSERT INTO processed.github_repositories(
         repository_url, stars, forks, issues, subscribers
     )
@@ -302,8 +249,6 @@ BEGIN
       AND NULLIF(BTRIM(r.github_repo_url), '') IS NOT NULL
     ON CONFLICT DO NOTHING;
 
-    -- 4. Wikipedia values remain per language because the file contains
-    -- repeated Wikipedia URLs with inconsistent or incomplete metrics.
     DELETE FROM processed.language_wikipedia lw
     USING processed.programming_languages l
     WHERE lw.language_id = l.language_id
@@ -371,8 +316,6 @@ BEGIN
             error_message = NULL
         WHERE batch_id = v_batch_id;
     EXCEPTION WHEN OTHERS THEN
-        -- Keep a durable failure status and message for monitoring. The inner
-        -- block rolls back its transformation statements before this update.
         UPDATE staging.etl_batches
         SET status = 'FAILED',
             finished_at = clock_timestamp(),
@@ -382,5 +325,3 @@ BEGIN
     END;
 END;
 $$;
-
-
