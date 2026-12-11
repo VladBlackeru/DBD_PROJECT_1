@@ -119,34 +119,6 @@ This creates a batch in the project database. Only a scheduler-triggered run cre
 
 Country and creator lists are split using known source delimiters. Labels such as **USA** and **United States** remain distinct. The schedule reimports the current local snapshot, so a new source release must be downloaded and placed at the configured path separately.
 
-## Optional compatibility commands
-
-The project uses pg_cron. On a system set up for pgAgent, enable its extension in the pgAgent maintenance database. Create a daily SQL step in `programming_languages_db` that calls `processed.run_scheduled_etl` with the server-side CSV path. Use one scheduler per database.
-
-For the legacy Python loader, install its dependency and set the connection settings for your PostgreSQL server. The examples below use PowerShell:
-
-~~~powershell
-python -m pip install -r requirements.txt
-$env:DB_HOST = "localhost"
-$env:DB_PORT = "5432"
-$env:DB_NAME = "programming_languages_db"
-$env:DB_USER = "postgres"
-$env:DB_PASSWORD = "your-password"
-python python/run_etl_manual.py
-~~~
-
-Set `PLDB_CSV` for an alternate file in the end-to-end Python runner. For a staging-only load, use `python python/load_data.py --csv "C:\path\to\pldb.csv"` and then `CALL processed.process_pending_batch();` to transform the next pending batch. For a failed legacy batch with intact staging rows, fix the cause, set that batch's status back to **LOADED**, and call the pending-batch procedure again. Scheduled SQL runs roll back on failure, so fix the cause and let the job run again.
-
-The Windows Task Scheduler helper runs the Python route as the signed-in user. To create or remove the Windows task, respectively:
-
-~~~powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File ".\schedule_etl.ps1" -Time "02:00"
-~~~
-
-~~~powershell
-Unregister-ScheduledTask -TaskName "PLDB_Daily_ETL" -Confirm:$false
-~~~
-
 <details>
 <summary>Additional database checks</summary>
 
